@@ -80,8 +80,8 @@ cd library-management-system
 Create a `.env` file in the root folder:
 ```env
 PORT=1000
-MONGO_URI=mongodb://localhost:27017/library_management
-JWT_SECRET=your_super_secret_jwt_key
+MONGO_URI=your_mongodb_connection_string
+JWT_SECRET=your_jwt_secret_key
 JWT_EXPIRES_IN=7d
 GRACE_PERIOD_DAYS=7
 FINE_PER_DAY=1
