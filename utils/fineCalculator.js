@@ -1,56 +1,47 @@
+// Read env vars once at module load — not on every call
+const GRACE_PERIOD_DAYS = parseInt(process.env.GRACE_PERIOD_DAYS) || 7;
+const FINE_PER_DAY      = parseFloat(process.env.FINE_PER_DAY)    || 1;
 
-
-
-const calculateFine = (dueDate,returnDate = new Date())=>{
-    const gracePeriodDays = parseInt(process.env.GRACE_PERIOD_DAYS) || 7;
-    const finePerDay = parseFloat(process.env.FINE_PER_DAY) || 1;
-
-
-    const due = new Date(dueDate);
+/**
+ * Calculate the fine owed when a book is returned.
+ * Returns 0 if the book is returned within the grace period.
+ */
+const calculateFine = (dueDate, returnDate = new Date()) => {
+    const due      = new Date(dueDate);
     const returned = new Date(returnDate);
 
-    const timeDiff = returned-due;
+    const dayDiff = Math.ceil((returned - due) / (1000 * 60 * 60 * 24));
 
-    const dayDiff = Math.ceil(timeDiff / (1000 *60 * 60 * 24));
-
-    if(dayDiff <=0){
+    if (dayDiff <= 0 || dayDiff <= GRACE_PERIOD_DAYS) {
         return 0;
     }
 
-    if(dayDiff <= gracePeriodDays){
-        return 0;
-    }
-
-    const overdueDays = dayDiff - gracePeriodDays;
-    const fine  = overdueDays * finePerDay;
-
-    return Math.max(0, fine);
+    return Math.max(0, (dayDiff - GRACE_PERIOD_DAYS) * FINE_PER_DAY);
 };
 
-
-const isOverdue = (dueDate, currentDate = new Date())=>{
-    const due = new Date(dueDate);
+/**
+ * Returns true only when the book is past the grace period
+ * (i.e. a fine would actually apply).
+ */
+const isOverdue = (dueDate, currentDate = new Date()) => {
+    const due     = new Date(dueDate);
     const current = new Date(currentDate);
-    return current > due;
+    const dayDiff = Math.ceil((current - due) / (1000 * 60 * 60 * 24));
+    return dayDiff > GRACE_PERIOD_DAYS;
 };
 
-
-const getDaysOverdue = (dueDate, currentDate = new  Date())=>{
-    const gracePeriodDays = parseInt(process.env.GRACE_PERIOD_DAYS) ||  7;
-    const due = new Date(dueDate);
+/**
+ * Returns the number of days past the grace period (0 if still within it).
+ */
+const getDaysOverdue = (dueDate, currentDate = new Date()) => {
+    const due     = new Date(dueDate);
     const current = new Date(currentDate);
+    const daysDiff = Math.ceil((current - due) / (1000 * 60 * 60 * 24));
 
-    const timeDiff = current - due;
-    const daysDiff = Math.ceil(timeDiff / (1000 * 60 * 60 * 24));
-
-    if(daysDiff <= gracePeriodDays){
+    if (daysDiff <= GRACE_PERIOD_DAYS) {
         return 0;
     }
-    return daysDiff - gracePeriodDays;
+    return daysDiff - GRACE_PERIOD_DAYS;
 };
 
-module.exports={
-    calculateFine,
-    isOverdue,
-    getDaysOverdue,
-};
+module.exports = { calculateFine, isOverdue, getDaysOverdue };

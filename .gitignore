@@ -10,6 +10,7 @@ frontend/dist/
 
 # Uploaded files — these are runtime data, not source code
 uploads/coverImage-*
+uploads/cover-*
 
 # Logs
 *.log

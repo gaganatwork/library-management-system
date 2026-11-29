@@ -1,21 +1,29 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { authAPI } from '../services/api';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser]       = useState(() => {
-    try { return JSON.parse(localStorage.getItem('user')); } catch { return null; }
+  const [user, setUser] = useState(() => {
+    try {
+      const stored = localStorage.getItem('user');
+      if (!stored) return null;
+      return JSON.parse(stored);
+    } catch {
+      // Corrupt stored value — clear it so the app doesn't get stuck
+      localStorage.removeItem('user');
+      localStorage.removeItem('token');
+      return null;
+    }
   });
-  const [loading, setLoading] = useState(false);
 
   const login = async (email, password) => {
     const res = await authAPI.login({ email, password });
-    const { token, user } = res.data;
+    const { token, user: loggedInUser } = res.data;
     localStorage.setItem('token', token);
-    localStorage.setItem('user', JSON.stringify(user));
-    setUser(user);
-    return user;
+    localStorage.setItem('user', JSON.stringify(loggedInUser));
+    setUser(loggedInUser);
+    return loggedInUser;
   };
 
   const logout = () => {
@@ -25,7 +33,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, loading }}>
+    <AuthContext.Provider value={{ user, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

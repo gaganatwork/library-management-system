@@ -1,44 +1,70 @@
 const Book      = require('../models/Book');
 const Member    = require('../models/Member');
 const IssueBook = require('../models/IssueBook');
-const { isOverdue } = require('../utils/fineCalculator');
+const { isOverdue, getDaysOverdue } = require('../utils/fineCalculator');
 
 // Access: PRIVATE — admin and librarian only
 exports.getDashboardStats = async (req, res, next) => {
     try {
-        const [books, totalMembers, issues] = await Promise.all([
-            Book.find(),
+        // Three lightweight aggregation queries — nothing is loaded into Node memory.
+        const [bookAgg, issueCounts, returnedAgg, totalMembers] = await Promise.all([
+            // Sum of quantity and availableCopies across all books
+            Book.aggregate([
+                { $group: {
+                    _id:             null,
+                    totalQuantity:   { $sum: '$quantity' },
+                    availableCopies: { $sum: '$availableCopies' },
+                }},
+            ]),
+
+            // Per-status counts (no document content pushed into memory)
+            IssueBook.aggregate([
+                { $group: { _id: '$status', count: { $sum: 1 } } },
+            ]),
+
+            // Fine total for returned books
+            IssueBook.aggregate([
+                { $match:  { status: 'returned' } },
+                { $group:  { _id: null, fineSum: { $sum: '$fine' } } },
+            ]),
+
             Member.countDocuments({ isActive: true }),
-            IssueBook.find(),
         ]);
 
-        const totalBooksCount     = books.reduce((acc, b) => acc + (b.quantity        || 0), 0);
-        const availableBooksCount = books.reduce((acc, b) => acc + (b.availableCopies || 0), 0);
+        const bookTotals      = bookAgg[0] || { totalQuantity: 0, availableCopies: 0 };
+        const totalBooksCount = bookTotals.totalQuantity  || 0;
+        const availableBooksCount = bookTotals.availableCopies || 0;
+        const fineCollected   = returnedAgg[0]?.fineSum || 0;
 
-        const issuedBooks    = issues.filter((i) => i.status === 'issued');
-        const returnedBooks  = issues.filter((i) => i.status === 'returned');
-        const pendingReturns = issuedBooks.filter((i) => isOverdue(i.dueDate));
-        const fineCollected  = returnedBooks.reduce((acc, i) => acc + (i.fine || 0), 0);
+        // Parse grouped issue counts
+        let issuedCount   = 0;
+        let returnedCount = 0;
+        issueCounts.forEach((g) => {
+            if (g._id === 'issued')   issuedCount   = g.count;
+            if (g._id === 'returned') returnedCount = g.count;
+        });
 
-        const availablePercentage = totalBooksCount > 0
-            ? ((availableBooksCount / totalBooksCount) * 100).toFixed(2) : 0;
-        const issuedPercentage = totalBooksCount > 0
-            ? ((issuedBooks.length / totalBooksCount) * 100).toFixed(2) : 0;
-        const overduePercentage = issuedBooks.length > 0
-            ? ((pendingReturns.length / issuedBooks.length) * 100).toFixed(2) : 0;
+        // Count overdue by fetching only the dueDate field of issued records —
+        // minimal payload, no full documents loaded.
+        const issuedDueDates = await IssueBook
+            .find({ status: 'issued' }, { dueDate: 1, _id: 0 })
+            .lean();
+        const pendingReturns = issuedDueDates.filter((i) => isOverdue(i.dueDate)).length;
+
+        const pct = (n, d) => (d > 0 ? ((n / d) * 100).toFixed(2) : 0);
 
         res.status(200).json({
             success: true,
             stats: {
                 totalBooks:          totalBooksCount,
                 availableBooksCount,
-                availablePercentage: `${availablePercentage}%`,
-                issuedBooks:         issuedBooks.length,
-                issuedPercentage:    `${issuedPercentage}%`,
-                returnedBooks:       returnedBooks.length,
+                availablePercentage: `${pct(availableBooksCount, totalBooksCount)}%`,
+                issuedBooks:         issuedCount,
+                issuedPercentage:    `${pct(issuedCount, totalBooksCount)}%`,
+                returnedBooks:       returnedCount,
                 totalMembers,
-                pendingReturns:      pendingReturns.length,
-                overduePercentage:   `${overduePercentage}%`,
+                pendingReturns,
+                overduePercentage:   `${pct(pendingReturns, issuedCount)}%`,
                 fineCollected:       `$${fineCollected.toFixed(2)}`,
             },
         });
@@ -50,16 +76,20 @@ exports.getDashboardStats = async (req, res, next) => {
 // Access: PRIVATE — admin and librarian only
 exports.getRecentIssues = async (req, res, next) => {
     try {
-        const recentIssues = await IssueBook.find()
+        const rawIssues = await IssueBook.find()
             .populate('bookId',   'title isbn coverImage')
             .populate('memberId', 'name rollNo')
             .sort({ issueDate: -1 })
             .limit(10);
 
-        res.status(200).json({
-            success: true,
-            recentIssues,
+        // Attach isOverdue flag so the Dashboard badge renders correctly
+        const recentIssues = rawIssues.map((issue) => {
+            const obj     = issue.toObject();
+            obj.isOverdue = issue.status === 'issued' && isOverdue(issue.dueDate);
+            return obj;
         });
+
+        res.status(200).json({ success: true, recentIssues });
     } catch (error) {
         next(error);
     }
@@ -76,17 +106,11 @@ exports.getOverdueBooks = async (req, res, next) => {
             .filter((i) => isOverdue(i.dueDate))
             .map((i) => {
                 const obj       = i.toObject();
-                const today     = new Date();
-                const dueDate   = new Date(i.dueDate);
-                obj.daysOverdue = Math.ceil((today - dueDate) / (1000 * 60 * 60 * 24));
+                obj.daysOverdue = getDaysOverdue(i.dueDate);
                 return obj;
             });
 
-        res.status(200).json({
-            success:      true,
-            count:        overdueBooks.length,
-            overdueBooks,
-        });
+        res.status(200).json({ success: true, count: overdueBooks.length, overdueBooks });
     } catch (error) {
         next(error);
     }

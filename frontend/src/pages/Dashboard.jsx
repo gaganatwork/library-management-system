@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { dashboardAPI } from '../services/api';
 import { BookOpen, Users, ArrowLeftRight, AlertTriangle, DollarSign, BookCheck, BarChart3, Clock } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
 
 function StatCard({ icon: Icon, label, value, sub, color, delay = 0 }) {
   const [visible, setVisible] = useState(false);
@@ -26,6 +27,7 @@ function StatCard({ icon: Icon, label, value, sub, color, delay = 0 }) {
 function RecentRow({ issue, index }) {
   const [visible, setVisible] = useState(false);
   useEffect(() => { const t = setTimeout(() => setVisible(true), index * 60); return () => clearTimeout(t); }, [index]);
+
   const book   = issue.bookId;
   const member = issue.memberId;
   const status = issue.status;
@@ -34,11 +36,23 @@ function RecentRow({ issue, index }) {
     ? `/${book.coverImage.replace(/\\/g, '/')}`
     : null;
 
+  // Use isOverdue flag (computed by backend) to show the correct badge
+  const badgeClass = status === 'returned'
+    ? 'badge-green'
+    : issue.isOverdue
+      ? 'badge-red'
+      : 'badge-blue';
+
+  const badgeLabel = status === 'returned'
+    ? 'returned'
+    : issue.isOverdue
+      ? 'overdue'
+      : 'issued';
+
   return (
     <tr className={`transition-all duration-300 ${visible ? 'opacity-100' : 'opacity-0'}`}>
       <td>
         <div className="flex items-center gap-3">
-          {/* Cover image or fallback icon */}
           {coverSrc ? (
             <img
               src={coverSrc}
@@ -50,11 +64,7 @@ function RecentRow({ issue, index }) {
           ) : null}
           <div
             className="rounded-lg flex items-center justify-center flex-shrink-0"
-            style={{
-              width: '36px', height: '48px',
-              background: 'rgba(99,102,241,0.15)',
-              display: coverSrc ? 'none' : 'flex',
-            }}
+            style={{ width: '36px', height: '48px', background: 'rgba(99,102,241,0.15)', display: coverSrc ? 'none' : 'flex' }}
           >
             <BookOpen size={16} className="text-indigo-400" />
           </div>
@@ -64,46 +74,52 @@ function RecentRow({ issue, index }) {
           </div>
         </div>
       </td>
-      <td><span className="text-slate-300">{member?.name}</span><br/><span className="text-slate-500 text-xs">{member?.rollNo}</span></td>
+      <td>
+        <span className="text-slate-300">{member?.name}</span><br/>
+        <span className="text-slate-500 text-xs">{member?.rollNo}</span>
+      </td>
       <td>{new Date(issue.issueDate).toLocaleDateString()}</td>
       <td>{new Date(issue.dueDate).toLocaleDateString()}</td>
-      <td>
-        <span className={`badge ${status === 'returned' ? 'badge-green' : status === 'overdue' ? 'badge-red' : 'badge-blue'}`}>
-          {status}
-        </span>
-      </td>
+      <td><span className={`badge ${badgeClass}`}>{badgeLabel}</span></td>
     </tr>
   );
 }
 
 export default function Dashboard() {
-  const [stats,  setStats]  = useState(null);
-  const [recent, setRecent] = useState([]);
+  const [stats,   setStats]   = useState(null);
+  const [recent,  setRecent]  = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([dashboardAPI.getStats(), dashboardAPI.getRecentIssues()])
-      .then(([s, r]) => {
-        setStats(s.data.stats);
-        setRecent(r.data.recentIssues);
+    Promise.allSettled([dashboardAPI.getStats(), dashboardAPI.getRecentIssues()])
+      .then(([statsResult, recentResult]) => {
+        if (statsResult.status === 'fulfilled') {
+          setStats(statsResult.value.data.stats);
+        } else {
+          toast.error('Failed to load dashboard stats');
+        }
+        if (recentResult.status === 'fulfilled') {
+          setRecent(recentResult.value.data.recentIssues);
+        } else {
+          toast.error('Failed to load recent transactions');
+        }
       })
       .finally(() => setLoading(false));
   }, []);
 
   const cards = stats ? [
-    { icon: BookOpen,       label: 'Total Books',       value: stats.totalBooks,         sub: stats.availablePercentage + ' available', color: '#6366f1' },
-    { icon: BookCheck,      label: 'Available',         value: stats.availableBooksCount, sub: stats.availablePercentage,              color: '#22c55e' },
-    { icon: ArrowLeftRight, label: 'Currently Issued',  value: stats.issuedBooks,         sub: stats.issuedPercentage,                  color: '#f59e0b' },
-    { icon: Users,          label: 'Active Members',    value: stats.totalMembers,         sub: '',                                     color: '#3b82f6' },
-    { icon: AlertTriangle,  label: 'Overdue Returns',   value: stats.pendingReturns,       sub: stats.overduePercentage + ' of issued',  color: '#ef4444' },
-    { icon: DollarSign,     label: 'Fine Collected',    value: stats.fineCollected,        sub: 'total',                                color: '#a855f7' },
-    { icon: BookCheck,      label: 'Total Returned',    value: stats.returnedBooks,        sub: '',                                     color: '#06b6d4' },
-    { icon: BarChart3,      label: 'Total Transactions',value: stats.issuedBooks + stats.returnedBooks, sub: '', color: '#ec4899' },
+    { icon: BookOpen,       label: 'Total Books',        value: stats.totalBooks,          sub: stats.availablePercentage + ' available', color: '#6366f1' },
+    { icon: BookCheck,      label: 'Available',          value: stats.availableBooksCount,  sub: stats.availablePercentage,               color: '#22c55e' },
+    { icon: ArrowLeftRight, label: 'Currently Issued',   value: stats.issuedBooks,          sub: stats.issuedPercentage,                  color: '#f59e0b' },
+    { icon: Users,          label: 'Active Members',     value: stats.totalMembers,         sub: '',                                      color: '#3b82f6' },
+    { icon: AlertTriangle,  label: 'Overdue Returns',    value: stats.pendingReturns,        sub: stats.overduePercentage + ' of issued',  color: '#ef4444' },
+    { icon: DollarSign,     label: 'Fine Collected',     value: stats.fineCollected,        sub: 'total',                                 color: '#a855f7' },
+    { icon: BookCheck,      label: 'Total Returned',     value: stats.returnedBooks,        sub: '',                                      color: '#06b6d4' },
+    { icon: BarChart3,      label: 'Total Transactions', value: stats.issuedBooks + stats.returnedBooks, sub: '', color: '#ec4899' },
   ] : [];
 
   return (
     <div className="space-y-6 fade-in">
-      {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-white">Dashboard</h1>
         <p className="text-slate-400 text-sm mt-1">Overview of your library system</p>
@@ -115,12 +131,10 @@ export default function Dashboard() {
         </div>
       ) : (
         <>
-          {/* Stat cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {cards.map((c, i) => <StatCard key={i} {...c} delay={i * 80} />)}
           </div>
 
-          {/* Recent Issues */}
           <div className="glass rounded-2xl overflow-hidden slide-in-up">
             <div className="flex items-center justify-between px-6 py-4 border-b"
                  style={{ borderColor: 'rgba(255,255,255,0.07)' }}>
@@ -135,9 +149,7 @@ export default function Dashboard() {
             <div className="overflow-x-auto">
               <table>
                 <thead>
-                  <tr>
-                    <th>Book</th><th>Member</th><th>Issued</th><th>Due</th><th>Status</th>
-                  </tr>
+                  <tr><th>Book</th><th>Member</th><th>Issued</th><th>Due</th><th>Status</th></tr>
                 </thead>
                 <tbody>
                   {recent.length === 0

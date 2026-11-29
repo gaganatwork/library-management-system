@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout    from './components/Layout';
 import Login     from './pages/Login';
@@ -10,6 +10,14 @@ import Members   from './pages/Members';
 import Categories from './pages/Categories';
 import Issues    from './pages/Issues';
 import Overdue   from './pages/Overdue';
+
+// Redirect unknown URLs to /login when unauthenticated, or / when logged in.
+// Previously this always redirected to "/" which triggered a second redirect
+// to /login for unauthenticated users — two hops instead of one.
+function CatchAll() {
+  const { user } = useAuth();
+  return <Navigate to={user ? '/' : '/login'} replace />;
+}
 
 export default function App() {
   return (
@@ -32,14 +40,14 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-            <Route index           element={<Dashboard />} />
+            <Route index            element={<Dashboard />} />
             <Route path="books"     element={<Books />} />
             <Route path="members"   element={<Members />} />
             <Route path="categories" element={<Categories />} />
             <Route path="issues"    element={<Issues />} />
             <Route path="overdue"   element={<Overdue />} />
           </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<CatchAll />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

@@ -4,11 +4,6 @@ import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 import { BookOpen, Mail, Lock, Eye, EyeOff, Loader2, ArrowRight } from 'lucide-react';
 
-// Floating particle
-function Particle({ style }) {
-  return <div className="absolute rounded-full pointer-events-none" style={style} />;
-}
-
 // Animated book spine decoration
 function BookSpine({ color, height, delay, left }) {
   return (
@@ -27,8 +22,30 @@ function BookSpine({ color, height, delay, left }) {
   );
 }
 
+// Book spine data defined outside the component — not recreated on every render
+const BOOK_SPINES = [
+  { color: 'linear-gradient(180deg,#6366f1,#4f46e5)', height: '90px',  delay: '0.1s',  left: '8%'  },
+  { color: 'linear-gradient(180deg,#a855f7,#7c3aed)', height: '120px', delay: '0.25s', left: '12%' },
+  { color: 'linear-gradient(180deg,#3b82f6,#1d4ed8)', height: '75px',  delay: '0.4s',  left: '17%' },
+  { color: 'linear-gradient(180deg,#ec4899,#be185d)', height: '105px', delay: '0.15s', left: '22%' },
+  { color: 'linear-gradient(180deg,#f59e0b,#d97706)', height: '85px',  delay: '0.35s', left: '27%' },
+  { color: 'linear-gradient(180deg,#10b981,#047857)', height: '130px', delay: '0.05s', left: '33%' },
+  { color: 'linear-gradient(180deg,#6366f1,#4f46e5)', height: '70px',  delay: '0.5s',  left: '38%' },
+  { color: 'linear-gradient(180deg,#f43f5e,#e11d48)', height: '100px', delay: '0.2s',  left: '43%' },
+  { color: 'linear-gradient(180deg,#06b6d4,#0284c7)', height: '115px', delay: '0.45s', left: '49%' },
+  { color: 'linear-gradient(180deg,#84cc16,#65a30d)', height: '80px',  delay: '0.3s',  left: '55%' },
+  { color: 'linear-gradient(180deg,#a855f7,#7c3aed)', height: '95px',  delay: '0.1s',  left: '60%' },
+  { color: 'linear-gradient(180deg,#6366f1,#4f46e5)', height: '125px', delay: '0.4s',  left: '65%' },
+  { color: 'linear-gradient(180deg,#f59e0b,#d97706)', height: '70px',  delay: '0.22s', left: '70%' },
+  { color: 'linear-gradient(180deg,#ec4899,#be185d)', height: '110px', delay: '0.55s', left: '75%' },
+  { color: 'linear-gradient(180deg,#3b82f6,#1d4ed8)', height: '90px',  delay: '0.18s', left: '80%' },
+  { color: 'linear-gradient(180deg,#10b981,#047857)', height: '78px',  delay: '0.42s', left: '85%' },
+  { color: 'linear-gradient(180deg,#f43f5e,#e11d48)', height: '105px', delay: '0.08s', left: '90%' },
+  { color: 'linear-gradient(180deg,#06b6d4,#0284c7)', height: '88px',  delay: '0.35s', left: '95%' },
+];
+
 export default function Login() {
-  const { login }   = useAuth();
+  const { login } = useAuth();
   const navigate    = useNavigate();
   const [form, setForm]       = useState({ email: '', password: '' });
   const [show, setShow]       = useState(false);
@@ -69,26 +86,7 @@ export default function Login() {
     }
   };
 
-  const bookSpines = [
-    { color: 'linear-gradient(180deg,#6366f1,#4f46e5)', height: '90px',  delay: '0.1s',  left: '8%'  },
-    { color: 'linear-gradient(180deg,#a855f7,#7c3aed)', height: '120px', delay: '0.25s', left: '12%' },
-    { color: 'linear-gradient(180deg,#3b82f6,#1d4ed8)', height: '75px',  delay: '0.4s',  left: '17%' },
-    { color: 'linear-gradient(180deg,#ec4899,#be185d)', height: '105px', delay: '0.15s', left: '22%' },
-    { color: 'linear-gradient(180deg,#f59e0b,#d97706)', height: '85px',  delay: '0.35s', left: '27%' },
-    { color: 'linear-gradient(180deg,#10b981,#047857)', height: '130px', delay: '0.05s', left: '33%' },
-    { color: 'linear-gradient(180deg,#6366f1,#4f46e5)', height: '70px',  delay: '0.5s',  left: '38%' },
-    { color: 'linear-gradient(180deg,#f43f5e,#e11d48)', height: '100px', delay: '0.2s',  left: '43%' },
-    { color: 'linear-gradient(180deg,#06b6d4,#0284c7)', height: '115px', delay: '0.45s', left: '49%' },
-    { color: 'linear-gradient(180deg,#84cc16,#65a30d)', height: '80px',  delay: '0.3s',  left: '55%' },
-    { color: 'linear-gradient(180deg,#a855f7,#7c3aed)', height: '95px',  delay: '0.1s',  left: '60%' },
-    { color: 'linear-gradient(180deg,#6366f1,#4f46e5)', height: '125px', delay: '0.4s',  left: '65%' },
-    { color: 'linear-gradient(180deg,#f59e0b,#d97706)', height: '70px',  delay: '0.22s', left: '70%' },
-    { color: 'linear-gradient(180deg,#ec4899,#be185d)', height: '110px', delay: '0.55s', left: '75%' },
-    { color: 'linear-gradient(180deg,#3b82f6,#1d4ed8)', height: '90px',  delay: '0.18s', left: '80%' },
-    { color: 'linear-gradient(180deg,#10b981,#047857)', height: '78px',  delay: '0.42s', left: '85%' },
-    { color: 'linear-gradient(180deg,#f43f5e,#e11d48)', height: '105px', delay: '0.08s', left: '90%' },
-    { color: 'linear-gradient(180deg,#06b6d4,#0284c7)', height: '88px',  delay: '0.35s', left: '95%' },
-  ];
+  // bookSpines is now defined as BOOK_SPINES outside the component (no re-creation on render)
 
   return (
     <>
@@ -263,7 +261,7 @@ export default function Login() {
             background:'linear-gradient(90deg, #1e1b4b, #1a1a3e, #1e1b4b)',
             boxShadow:'0 -2px 20px rgba(99,102,241,0.3)',
           }} />
-          {bookSpines.map((s, i) => <BookSpine key={i} {...s} />)}
+          {BOOK_SPINES.map((s, i) => <BookSpine key={i} {...s} />)}
           {/* Shelf reflection */}
           <div style={{
             position:'absolute', bottom:0, left:0, right:0, height:'60px',
@@ -439,7 +437,7 @@ export default function Login() {
                   <span style={{ position:'relative', display:'flex', alignItems:'center', justifyContent:'center', gap:'0.5rem' }}>
                     {loading ? (
                       <>
-                        <Loader2 size={18} style={{ animation:'spin 1s linear infinite' }} />
+                        <Loader2 size={18} className="animate-spin" />
                         <span>Authenticating</span>
                         <span style={{ display:'flex', gap:'3px' }}>
                           {[0,1,2].map(i => (
@@ -468,7 +466,7 @@ export default function Login() {
                 display:'flex', alignItems:'center', justifyContent:'center', gap:'0.5rem',
                 marginBottom:'0.75rem',
               }}>
-                {['admin', 'librarian', 'student'].map(role => (
+                {['admin', 'librarian'].map(role => (
                   <span key={role} style={{
                     padding:'0.2rem 0.6rem',
                     background:'rgba(99,102,241,0.1)',
@@ -484,7 +482,7 @@ export default function Login() {
                   </span>
                 ))}
               </div>
-              <p style={{ color:'#1e293b', fontSize:'0.75rem' }}>
+              <p style={{ color:'#64748b', fontSize:'0.75rem' }}>
                 LibraryOS © 2026 · All rights reserved
               </p>
             </div>

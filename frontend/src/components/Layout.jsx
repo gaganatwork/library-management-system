@@ -154,8 +154,14 @@ export default function Layout() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <button className="relative w-9 h-9 rounded-xl glass flex items-center justify-center
-                               text-slate-400 hover:text-white transition-colors">
+            {/* Bell button — placeholder for future notification feature */}
+            <button
+              className="relative w-9 h-9 rounded-xl glass flex items-center justify-center
+                         text-slate-600 opacity-50 cursor-not-allowed"
+              title="Notifications (coming soon)"
+              aria-label="Notifications (coming soon)"
+              disabled
+            >
               <Bell size={16} />
             </button>
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl glass">

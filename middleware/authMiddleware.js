@@ -1,4 +1,4 @@
-const jwt = require('jsonwebtoken');
+const jwt  = require('jsonwebtoken');
 const User = require('../models/User');
 
 exports.protect = async (req, res, next) => {
@@ -10,33 +10,32 @@ exports.protect = async (req, res, next) => {
         ) {
             token = req.headers.authorization.split(' ')[1];
         }
+
         if (!token) {
             return res.status(401).json({
                 success: false,
                 message: 'Not authorized to access this route',
             });
         }
-        try {
-            const decoded = jwt.verify(token, process.env.JWT_SECRET);
-            req.user = await User.findById(decoded.id).select('-password');
-            if (!req.user) {
-                return res.status(401).json({
-                    success: false,
-                    message: 'User not found',
-                });
-            }
-            next();
-        } catch (error) {
+
+        // Verify token — jwt.verify throws JsonWebTokenError / TokenExpiredError
+        // which the global error handler will format correctly.
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+        const user = await User.findById(decoded.id).select('-password');
+        if (!user) {
             return res.status(401).json({
                 success: false,
-                message: 'Token is invalid or expired',
+                message: 'User no longer exists',
             });
         }
+
+        req.user = user;
+        next();
     } catch (error) {
-        return res.status(500).json({
-            success: false,
-            message: 'Internal server error',
-        });
+        // Pass JWT errors (JsonWebTokenError, TokenExpiredError) and DB errors
+        // to the global error handler which formats them correctly.
+        next(error);
     }
 };
 

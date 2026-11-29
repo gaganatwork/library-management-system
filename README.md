@@ -1,65 +1,62 @@
-# Library Management System
+# LibraryOS — Library Management System
 
-A full-stack web application for managing a library — books, members, issue/return tracking, overdue fines, and a real-time dashboard. Built with a modern React frontend and a RESTful Node.js/Express backend.
+A full-stack web application for managing a college or school library. Staff can manage books, members, issue/return transactions, overdue tracking, and fine collection through a modern web interface.
+
+Backend: REST API built with Node.js + Express. Frontend: React SPA built with Vite + Tailwind CSS v4.
 
 ---
 
 ## Features
 
-- **JWT-based authentication** with role-based access control (`admin`, `librarian`)
-- **Dashboard** with live stats — total books, issued, available, overdue, and fine collected
-- **Book Management** — add, edit, delete books with cover image upload
-- **Member Management** — register and manage library members
-- **Issue & Return System** — issue books to members with due dates, return with automatic fine calculation
-- **Overdue Tracking** — dedicated overdue page listing all late returns with days overdue
-- **Fine Calculator** — grace period support, configurable fine per day via environment variables
-- **Category Management** — organize books by category
-- **Responsive UI** — glassmorphism dark theme built with Tailwind CSS
+- **JWT authentication** with role-based access control (`admin`, `librarian`)
+- **Staff management** — admin can create, list, and delete librarian accounts
+- **Dashboard** — live stats: total books, issued, available, overdue count, and fine collected
+- **Book management** — add, edit, delete books with cover image upload (max 5 MB)
+- **Member management** — register and manage library members with active/inactive toggle
+- **Issue & return system** — issue books with due dates, return with automatic fine calculation
+- **Overdue tracking** — lists all late returns with days overdue and member contact info
+- **Fine calculator** — configurable grace period and fine rate via environment variables
+- **Category management** — organize books by category (admin only for write operations)
+- **Responsive UI** — glassmorphism dark theme with Tailwind CSS
 
 ---
 
 ## Tech Stack
 
-**Frontend**
-- React 19
-- React Router DOM v7
-- Axios
-- Tailwind CSS v4
-- Framer Motion
-- Lucide React
-- React Hot Toast
-- Vite
-
 **Backend**
-- Node.js
-- Express.js
-- MongoDB + Mongoose
-- JWT (jsonwebtoken)
-- Bcryptjs
+- Node.js, Express.js v5
+- MongoDB + Mongoose v9
+- JWT (jsonwebtoken), bcryptjs
 - Multer v2 (image uploads)
-- CORS
-- Dotenv
+- dotenv, cors, nodemon
+
+**Frontend**
+- React 19, React Router DOM v7
+- Vite v8, Tailwind CSS v4
+- Axios, Framer Motion
+- Lucide React, React Hot Toast
 
 ---
 
 ## Project Structure
 
 ```
-├── config/          # Database connection
-├── controllers/     # Route handlers (auth, books, members, issues, dashboard)
-├── middleware/      # Auth middleware, error handler, file upload
-├── models/          # Mongoose schemas (User, Book, Member, IssueBook, Category)
-├── routes/          # Express routers
-├── uploads/         # Uploaded book cover images
-├── utils/           # Fine calculator utility
-├── main.js          # Express app entry point
-├── .env             # Environment variables (not committed)
+├── config/             # MongoDB connection
+├── controllers/        # Route handlers (auth, users, books, members, categories, issues, dashboard)
+├── middleware/         # JWT auth, role check, error handler, file upload
+├── models/             # Mongoose schemas (User, Book, Category, Member, IssueBook)
+├── routes/             # Express routers
+├── uploads/            # Uploaded book cover images (served as static)
+├── utils/              # Fine calculator utility
+├── main.js             # Express app entry point
+├── createAdmin.js      # One-time script to seed the first admin account
+├── .env                # Environment variables (not committed)
 └── frontend/
     └── src/
-        ├── components/   # Layout, ProtectedRoute
-        ├── context/      # Auth context
-        ├── pages/        # Dashboard, Books, Members, Issues, Overdue, Categories, Login
-        └── services/     # Axios API service
+        ├── components/ # Layout, ProtectedRoute
+        ├── context/    # Auth context (user, login, logout via localStorage)
+        ├── pages/      # Dashboard, Books, Members, Issues, Overdue, Categories, Login
+        └── services/   # Axios instance + all API functions
 ```
 
 ---
@@ -68,47 +65,48 @@ A full-stack web application for managing a library — books, members, issue/re
 
 ### Prerequisites
 - Node.js v18+
-- MongoDB (local or Atlas)
+- MongoDB running locally on port 27017
 
-### 1. Clone the repository
+### 1. Install dependencies
+
 ```bash
-git clone https://github.com/gaganatwork/library-management-system.git
-cd library-management-system
+# Backend (from project root)
+npm install
+
+# Frontend
+cd frontend
+npm install
 ```
 
-### 2. Set up environment variables
-Create a `.env` file in the root folder:
+### 2. Configure environment variables
+
+Create a `.env` file in the project root:
+
 ```env
 PORT=1000
-MONGO_URI=your_mongodb_connection_string
+MONGO_URI=mongodb://localhost:27017/library_management
 JWT_SECRET=your_jwt_secret_key
 JWT_EXPIRES_IN=7d
 GRACE_PERIOD_DAYS=7
 FINE_PER_DAY=1
 ```
 
-### 3. Install dependencies
+### 3. Create the first admin account
 
-**Backend**
 ```bash
-npm install
+node createAdmin.js
 ```
 
-**Frontend**
+Edit `createAdmin.js` to change the default email/password before running.
+
+### 4. Start the servers
+
 ```bash
+# Backend — Terminal 1 (runs on port 1000)
+npm start
+
+# Frontend — Terminal 2 (runs on port 5173)
 cd frontend
-npm install
-```
-
-### 4. Run the application
-
-**Backend** (from root folder)
-```bash
-node main.js
-```
-
-**Frontend** (from frontend folder)
-```bash
 npm run dev
 ```
 
@@ -121,22 +119,71 @@ http://localhost:5173
 
 ## API Endpoints
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/auth/login` | Login |
-| POST | `/api/auth/register` | Register user |
-| GET | `/api/books` | Get all books |
-| POST | `/api/books` | Add a book |
-| PUT | `/api/books/:id` | Update a book |
-| DELETE | `/api/books/:id` | Delete a book |
-| GET | `/api/members` | Get all members |
-| POST | `/api/members` | Add a member |
-| POST | `/api/issue/issue-book` | Issue a book |
-| POST | `/api/issue/return-book` | Return a book |
-| GET | `/api/issue/issued-books` | Get all issue records |
-| GET | `/api/dashboard` | Dashboard stats |
-| GET | `/api/dashboard/overdue` | Overdue books |
-| GET | `/api/dashboard/recent-issues` | Recent transactions |
+### Auth — `/api/auth`
+| Method | Endpoint | Access | Description |
+|--------|----------|--------|-------------|
+| POST | `/api/auth/login` | Public | Login, returns JWT + user object |
+| GET | `/api/auth/me` | Private | Returns current logged-in user |
+
+### Staff — `/api/users`
+| Method | Endpoint | Access | Description |
+|--------|----------|--------|-------------|
+| POST | `/api/users` | Admin only | Create a librarian account |
+| GET | `/api/users` | Admin only | List all staff accounts |
+| DELETE | `/api/users/:id` | Admin only | Delete a staff account |
+
+### Books — `/api/books`
+| Method | Endpoint | Access | Description |
+|--------|----------|--------|-------------|
+| GET | `/api/books` | Admin, Librarian | Get all books (search + category filter) |
+| GET | `/api/books/:id` | Admin, Librarian | Get single book |
+| POST | `/api/books` | Admin, Librarian | Add a book (multipart/form-data for cover image) |
+| PUT | `/api/books/:id` | Admin, Librarian | Update a book |
+| DELETE | `/api/books/:id` | Admin only | Delete a book |
+
+### Members — `/api/members`
+| Method | Endpoint | Access | Description |
+|--------|----------|--------|-------------|
+| GET | `/api/members` | Admin, Librarian | Get all members (search by name/email/rollNo) |
+| GET | `/api/members/:id` | Admin, Librarian | Get single member |
+| POST | `/api/members` | Admin, Librarian | Create a member |
+| PUT | `/api/members/:id` | Admin, Librarian | Update a member |
+| DELETE | `/api/members/:id` | Admin only | Delete a member |
+
+### Categories — `/api/categories`
+| Method | Endpoint | Access | Description |
+|--------|----------|--------|-------------|
+| GET | `/api/categories` | Public | Get all categories |
+| GET | `/api/categories/:id` | Public | Get single category |
+| POST | `/api/categories` | Admin only | Create a category |
+| PUT | `/api/categories/:id` | Admin only | Update a category |
+| DELETE | `/api/categories/:id` | Admin only | Delete a category |
+
+### Issue & Return — `/api/issue`
+| Method | Endpoint | Access | Description |
+|--------|----------|--------|-------------|
+| POST | `/api/issue/issue-book` | Admin, Librarian | Issue a book (bookId, memberId, dueDate) |
+| POST | `/api/issue/return-book` | Admin, Librarian | Return a book, calculates fine |
+| GET | `/api/issue/issued-books` | Admin, Librarian | Get all transactions (?status=&memberId=) |
+| GET | `/api/issue/issued-books/:id` | Admin, Librarian | Get single transaction |
+
+### Dashboard — `/api/dashboard`
+| Method | Endpoint | Access | Description |
+|--------|----------|--------|-------------|
+| GET | `/api/dashboard` | Admin, Librarian | Full stats object |
+| GET | `/api/dashboard/recent-issues` | Admin, Librarian | Last 10 transactions |
+| GET | `/api/dashboard/overdue` | Admin, Librarian | All overdue books with daysOverdue |
+
+---
+
+## User Roles
+
+| Role | Permissions |
+|------|-------------|
+| **admin** | Full access — all CRUD, staff management, delete operations, category writes |
+| **librarian** | Books (no delete), members (no delete), issue/return, dashboard |
+
+Admin accounts are created via `createAdmin.js` or seeded directly in the database. Librarian accounts are created by an admin through `POST /api/users`.
 
 ---
 
@@ -148,11 +195,11 @@ http://localhost:5173
 | `MONGO_URI` | MongoDB connection string | — |
 | `JWT_SECRET` | Secret key for JWT signing | — |
 | `JWT_EXPIRES_IN` | JWT expiry duration | `7d` |
-| `GRACE_PERIOD_DAYS` | Days before fine kicks in | `7` |
-| `FINE_PER_DAY` | Fine amount per overdue day | `1` |
+| `GRACE_PERIOD_DAYS` | Days before fine applies after due date | `7` |
+| `FINE_PER_DAY` | Fine amount per overdue day (USD) | `1` |
 
 ---
 
 ## License
 
-This project is open source and available under the [MIT License](LICENSE).
+MIT

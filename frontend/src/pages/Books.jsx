@@ -1,9 +1,10 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { booksAPI, categoriesAPI } from '../services/api';
 import toast from 'react-hot-toast';
+import useDebounce from '../hooks/useDebounce';
 import { Plus, Search, Edit2, Trash2, X, BookOpen, Upload, Loader2, ImageOff } from 'lucide-react';
 
-const EMPTY = { title:'', isbn:'', author:'', publisher:'', category:'', quantity:1 };
+const EMPTY = { title: '', isbn: '', author: '', publisher: '', category: '', quantity: 1 };
 
 function Modal({ title, onClose, children }) {
   return (
@@ -11,7 +12,9 @@ function Modal({ title, onClose, children }) {
       <div className="modal-box">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-lg font-bold text-white">{title}</h2>
-          <button onClick={onClose} className="text-slate-500 hover:text-white transition-colors"><X size={20} /></button>
+          <button onClick={onClose} className="text-slate-500 hover:text-white transition-colors">
+            <X size={20} />
+          </button>
         </div>
         {children}
       </div>
@@ -25,27 +28,33 @@ function BookForm({ form, setForm, categories, onSubmit, loading, onImageChange,
       <div className="grid grid-cols-2 gap-4">
         <div className="col-span-2">
           <label className="block text-sm text-slate-400 mb-1">Title *</label>
-          <input className="input-dark" required value={form.title} onChange={e => setForm({...form, title: e.target.value})} placeholder="Book title" />
+          <input className="input-dark" required value={form.title}
+                 onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Book title" />
         </div>
         <div>
           <label className="block text-sm text-slate-400 mb-1">ISBN *</label>
-          <input className="input-dark" required value={form.isbn} onChange={e => setForm({...form, isbn: e.target.value})} placeholder="978-..." />
+          <input className="input-dark" required value={form.isbn}
+                 onChange={e => setForm({ ...form, isbn: e.target.value })} placeholder="978-..." />
         </div>
         <div>
           <label className="block text-sm text-slate-400 mb-1">Author *</label>
-          <input className="input-dark" required value={form.author} onChange={e => setForm({...form, author: e.target.value})} placeholder="Author name" />
+          <input className="input-dark" required value={form.author}
+                 onChange={e => setForm({ ...form, author: e.target.value })} placeholder="Author name" />
         </div>
         <div>
           <label className="block text-sm text-slate-400 mb-1">Publisher</label>
-          <input className="input-dark" value={form.publisher} onChange={e => setForm({...form, publisher: e.target.value})} placeholder="Publisher" />
+          <input className="input-dark" value={form.publisher}
+                 onChange={e => setForm({ ...form, publisher: e.target.value })} placeholder="Publisher" />
         </div>
         <div>
           <label className="block text-sm text-slate-400 mb-1">Quantity *</label>
-          <input className="input-dark" type="number" min={0} required value={form.quantity} onChange={e => setForm({...form, quantity: e.target.value})} />
+          <input className="input-dark" type="number" min={0} required value={form.quantity}
+                 onChange={e => setForm({ ...form, quantity: e.target.value })} />
         </div>
         <div className="col-span-2">
           <label className="block text-sm text-slate-400 mb-1">Category *</label>
-          <select className="input-dark" required value={form.category} onChange={e => setForm({...form, category: e.target.value})}>
+          <select className="input-dark" required value={form.category}
+                  onChange={e => setForm({ ...form, category: e.target.value })}>
             <option value="">Select category</option>
             {categories.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
           </select>
@@ -58,7 +67,8 @@ function BookForm({ form, setForm, categories, onSubmit, loading, onImageChange,
             <input type="file" accept="image/*" className="hidden" onChange={onImageChange} />
           </label>
           {imagePreview && (
-            <img src={imagePreview} alt="preview" className="mt-2 h-28 w-auto rounded-xl object-cover border border-slate-700" />
+            <img src={imagePreview} alt="preview"
+                 className="mt-2 h-28 w-auto rounded-xl object-cover border border-slate-700" />
           )}
         </div>
       </div>
@@ -72,54 +82,93 @@ function BookForm({ form, setForm, categories, onSubmit, loading, onImageChange,
 }
 
 export default function Books() {
-  const [books, setBooks]         = useState([]);
-  const [cats,  setCats]          = useState([]);
-  const [search, setSearch]       = useState('');
-  const [filterCat, setFilterCat] = useState('');
-  const [loading, setLoading]     = useState(true);
-  const [saving,  setSaving]      = useState(false);
-  const [modal,   setModal]       = useState(null); // 'add' | 'edit' | 'delete'
-  const [form,    setForm]        = useState(EMPTY);
-  const [selected, setSelected]   = useState(null);
-  const [imageFile, setImageFile] = useState(null);
+  const [books,        setBooks]        = useState([]);
+  const [cats,         setCats]         = useState([]);
+  const [search,       setSearch]       = useState('');
+  const [filterCat,    setFilterCat]    = useState('');
+  const [loading,      setLoading]      = useState(true);
+  const [saving,       setSaving]       = useState(false);
+  const [modal,        setModal]        = useState(null);
+  const [form,         setForm]         = useState(EMPTY);
+  const [selected,     setSelected]     = useState(null);
+  const [imageFile,    setImageFile]    = useState(null);
   const [imagePreview, setImagePreview] = useState('');
 
-  const fetchBooks = async () => {
+  // Debounce search — consistent with Members page; avoids one API call per keystroke
+  const debouncedSearch = useDebounce(search, 300);
+
+  const fetchBooks = useCallback(async () => {
     setLoading(true);
     try {
       const params = {};
-      if (search)    params.search   = search;
-      if (filterCat) params.category = filterCat;
+      if (debouncedSearch) params.search   = debouncedSearch;
+      if (filterCat)       params.category = filterCat;
       const res = await booksAPI.getAll(params);
       setBooks(res.data.books);
-    } finally { setLoading(false); }
-  };
+    } catch {
+      toast.error('Failed to load books');
+    } finally {
+      setLoading(false);
+    }
+  }, [debouncedSearch, filterCat]);
 
-  useEffect(() => { fetchBooks(); }, [search, filterCat]);
-  useEffect(() => { categoriesAPI.getAll().then(r => setCats(r.data.categories)); }, []);
+  useEffect(() => { fetchBooks(); }, [fetchBooks]);
+
+  useEffect(() => {
+    categoriesAPI.getAll()
+      .then(r => setCats(r.data.categories))
+      .catch(() => toast.error('Failed to load categories'));
+  }, []);
+
+  const revokePreview = () => {
+    if (imagePreview && imagePreview.startsWith('blob:')) {
+      URL.revokeObjectURL(imagePreview);
+    }
+  };
 
   const openAdd = () => {
+    revokePreview();
     setForm(EMPTY); setImageFile(null); setImagePreview(''); setModal('add');
   };
+
   const openEdit = (book) => {
+    revokePreview();
     setSelected(book);
-    setForm({ title: book.title, isbn: book.isbn, author: book.author, publisher: book.publisher || '', category: book.category?._id || '', quantity: book.quantity });
+    setForm({
+      title:     book.title,
+      isbn:      book.isbn,
+      author:    book.author,
+      publisher: book.publisher || '',
+      category:  book.category?._id || '',
+      quantity:  book.quantity,
+    });
     setImagePreview(book.coverImage ? `/${book.coverImage.replace(/\\/g, '/')}` : '');
     setImageFile(null);
     setModal('edit');
   };
+
   const openDelete = (book) => { setSelected(book); setModal('delete'); };
 
   const onImageChange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    revokePreview();
     setImageFile(file);
     setImagePreview(URL.createObjectURL(file));
   };
 
   const buildFormData = () => {
     const fd = new FormData();
-    Object.entries(form).forEach(([k, v]) => { if (v !== '') fd.append(k, v); });
+    // Required fields that must have a value — skip if empty to let the
+    // backend's Mongoose validation produce a clean error message.
+    const REQUIRED = ['title', 'isbn', 'author', 'category', 'quantity'];
+    Object.entries(form).forEach(([k, v]) => {
+      if (REQUIRED.includes(k)) {
+        if (v !== '') fd.append(k, v);  // skip empty required fields
+      } else {
+        fd.append(k, v);  // always send optional fields (e.g. empty publisher clears it)
+      }
+    });
     if (imageFile) fd.append('coverImage', imageFile);
     return fd;
   };
@@ -129,19 +178,16 @@ export default function Books() {
     try {
       await booksAPI.create(buildFormData());
       toast.success('Book added!'); setModal(null); fetchBooks();
-    } catch (err) { toast.error(err.response?.data?.message || 'Error'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Error adding book'); }
     finally { setSaving(false); }
   };
 
   const handleEdit = async (e) => {
     e.preventDefault(); setSaving(true);
     try {
-      const fd = new FormData();
-      Object.entries(form).forEach(([k, v]) => { if (v !== '') fd.append(k, v); });
-      if (imageFile) fd.append('coverImage', imageFile);
-      await booksAPI.update(selected._id, fd);
+      await booksAPI.update(selected._id, buildFormData());
       toast.success('Book updated!'); setModal(null); fetchBooks();
-    } catch (err) { toast.error(err.response?.data?.message || 'Error'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Error updating book'); }
     finally { setSaving(false); }
   };
 
@@ -150,13 +196,12 @@ export default function Books() {
     try {
       await booksAPI.delete(selected._id);
       toast.success('Book deleted!'); setModal(null); fetchBooks();
-    } catch (err) { toast.error(err.response?.data?.message || 'Error'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Error deleting book'); }
     finally { setSaving(false); }
   };
 
   return (
     <div className="space-y-5 fade-in">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-white">Books</h1>
@@ -167,7 +212,6 @@ export default function Books() {
         </button>
       </div>
 
-      {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
@@ -180,14 +224,17 @@ export default function Books() {
         </select>
       </div>
 
-      {/* Table */}
       <div className="glass rounded-2xl overflow-hidden">
         {loading ? (
-          <div className="flex justify-center py-16"><div className="w-8 h-8 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" /></div>
+          <div className="flex justify-center py-16">
+            <div className="w-8 h-8 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table>
-              <thead><tr><th>Book</th><th>ISBN</th><th>Category</th><th>Qty</th><th>Available</th><th>Actions</th></tr></thead>
+              <thead>
+                <tr><th>Book</th><th>ISBN</th><th>Category</th><th>Qty</th><th>Available</th><th>Actions</th></tr>
+              </thead>
               <tbody>
                 {books.length === 0
                   ? <tr><td colSpan={6} className="text-center text-slate-500 py-12">No books found</td></tr>
@@ -197,7 +244,7 @@ export default function Books() {
                         <div className="flex items-center gap-3">
                           {book.coverImage
                             ? <img src={`/${book.coverImage.replace(/\\/g, '/')}`} alt={book.title}
-                                   className="w-10 h-13 rounded-lg object-cover flex-shrink-0"
+                                   className="w-10 rounded-lg object-cover flex-shrink-0"
                                    style={{ height: '52px' }} />
                             : <div className="w-10 rounded-lg flex items-center justify-center flex-shrink-0 bg-slate-800"
                                    style={{ height: '52px' }}>
@@ -237,26 +284,23 @@ export default function Books() {
         )}
       </div>
 
-      {/* Add Modal */}
       {modal === 'add' && (
         <Modal title="Add New Book" onClose={() => setModal(null)}>
-          <BookForm form={form} setForm={setForm} categories={cats} onSubmit={handleAdd} loading={saving}
-                    onImageChange={onImageChange} imagePreview={imagePreview} />
+          <BookForm form={form} setForm={setForm} categories={cats} onSubmit={handleAdd}
+                    loading={saving} onImageChange={onImageChange} imagePreview={imagePreview} />
         </Modal>
       )}
-
-      {/* Edit Modal */}
       {modal === 'edit' && (
         <Modal title="Edit Book" onClose={() => setModal(null)}>
-          <BookForm form={form} setForm={setForm} categories={cats} onSubmit={handleEdit} loading={saving}
-                    onImageChange={onImageChange} imagePreview={imagePreview} />
+          <BookForm form={form} setForm={setForm} categories={cats} onSubmit={handleEdit}
+                    loading={saving} onImageChange={onImageChange} imagePreview={imagePreview} />
         </Modal>
       )}
-
-      {/* Delete Modal */}
       {modal === 'delete' && (
         <Modal title="Delete Book" onClose={() => setModal(null)}>
-          <p className="text-slate-300 mb-6">Are you sure you want to delete <strong className="text-white">"{selected?.title}"</strong>? This cannot be undone.</p>
+          <p className="text-slate-300 mb-6">
+            Delete <strong className="text-white">"{selected?.title}"</strong>? This cannot be undone.
+          </p>
           <div className="flex gap-3">
             <button onClick={handleDelete} disabled={saving} className="btn-danger flex items-center gap-2">
               {saving ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Delete

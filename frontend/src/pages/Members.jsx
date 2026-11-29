@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { membersAPI } from '../services/api';
 import toast from 'react-hot-toast';
+import useDebounce from '../hooks/useDebounce';
 import { Plus, Search, Edit2, Trash2, X, Loader2, UserCheck, UserX } from 'lucide-react';
 
 const EMPTY = { name: '', email: '', phone: '', course: '', rollNo: '', isActive: true };
@@ -21,67 +22,40 @@ function Modal({ title, onClose, children }) {
   );
 }
 
-// ── Lifted OUTSIDE so React never remounts it on parent re-render ──
 function MemberForm({ form, setForm, onSubmit, saving }) {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <div className="grid grid-cols-2 gap-4">
         <div className="col-span-2">
           <label className="block text-sm text-slate-400 mb-1">Full Name *</label>
-          <input
-            className="input-dark"
-            required
-            value={form.name}
-            onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-            placeholder="Full name"
-          />
+          <input className="input-dark" required value={form.name}
+                 onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Full name" />
         </div>
         <div>
           <label className="block text-sm text-slate-400 mb-1">Email *</label>
-          <input
-            className="input-dark"
-            type="email"
-            required
-            value={form.email}
-            onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-            placeholder="email@example.com"
-          />
+          <input className="input-dark" type="email" required value={form.email}
+                 onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="email@example.com" />
         </div>
         <div>
           <label className="block text-sm text-slate-400 mb-1">Phone</label>
-          <input
-            className="input-dark"
-            value={form.phone}
-            onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
-            placeholder="Phone number"
-          />
+          <input className="input-dark" value={form.phone}
+                 onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="Phone number" />
         </div>
         <div>
           <label className="block text-sm text-slate-400 mb-1">Roll No *</label>
-          <input
-            className="input-dark"
-            required
-            value={form.rollNo}
-            onChange={e => setForm(f => ({ ...f, rollNo: e.target.value }))}
-            placeholder="CS001"
-          />
+          <input className="input-dark" required value={form.rollNo}
+                 onChange={e => setForm(f => ({ ...f, rollNo: e.target.value }))} placeholder="CS001" />
         </div>
         <div>
           <label className="block text-sm text-slate-400 mb-1">Course</label>
-          <input
-            className="input-dark"
-            value={form.course}
-            onChange={e => setForm(f => ({ ...f, course: e.target.value }))}
-            placeholder="B.Sc CS"
-          />
+          <input className="input-dark" value={form.course}
+                 onChange={e => setForm(f => ({ ...f, course: e.target.value }))} placeholder="B.Sc CS" />
         </div>
         <div className="col-span-2 flex items-center gap-3">
           <label className="text-sm text-slate-400">Active Status</label>
-          <button
-            type="button"
-            onClick={() => setForm(f => ({ ...f, isActive: !f.isActive }))}
-            className={`relative w-11 h-6 rounded-full transition-colors ${form.isActive ? 'bg-indigo-600' : 'bg-slate-700'}`}
-          >
+          <button type="button"
+                  onClick={() => setForm(f => ({ ...f, isActive: !f.isActive }))}
+                  className={`relative w-11 h-6 rounded-full transition-colors ${form.isActive ? 'bg-indigo-600' : 'bg-slate-700'}`}>
             <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${form.isActive ? 'translate-x-5' : ''}`} />
           </button>
           <span className={`text-xs font-medium ${form.isActive ? 'text-green-400' : 'text-slate-500'}`}>
@@ -97,23 +71,29 @@ function MemberForm({ form, setForm, onSubmit, saving }) {
 }
 
 export default function Members() {
-  const [members, setMembers]   = useState([]);
-  const [search, setSearch]     = useState('');
-  const [loading, setLoading]   = useState(true);
-  const [saving, setSaving]     = useState(false);
-  const [modal, setModal]       = useState(null);
-  const [form, setForm]         = useState(EMPTY);
+  const [members,  setMembers]  = useState([]);
+  const [search,   setSearch]   = useState('');
+  const [loading,  setLoading]  = useState(true);
+  const [saving,   setSaving]   = useState(false);
+  const [modal,    setModal]    = useState(null);
+  const [form,     setForm]     = useState(EMPTY);
   const [selected, setSelected] = useState(null);
 
-  const fetchMembers = async () => {
+  const debouncedSearch = useDebounce(search, 300);
+
+  const fetchMembers = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await membersAPI.getAll(search ? { search } : {});
+      const res = await membersAPI.getAll(debouncedSearch ? { search: debouncedSearch } : {});
       setMembers(res.data.members);
-    } finally { setLoading(false); }
-  };
+    } catch {
+      toast.error('Failed to load members');
+    } finally {
+      setLoading(false);
+    }
+  }, [debouncedSearch]);
 
-  useEffect(() => { fetchMembers(); }, [search]);
+  useEffect(() => { fetchMembers(); }, [fetchMembers]);
 
   const openAdd    = () => { setForm(EMPTY); setModal('add'); };
   const openEdit   = (m) => {
@@ -128,7 +108,7 @@ export default function Members() {
     try {
       await membersAPI.create(form);
       toast.success('Member added!'); setModal(null); fetchMembers();
-    } catch (err) { toast.error(err.response?.data?.message || 'Error'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Error adding member'); }
     finally { setSaving(false); }
   };
 
@@ -137,7 +117,7 @@ export default function Members() {
     try {
       await membersAPI.update(selected._id, form);
       toast.success('Member updated!'); setModal(null); fetchMembers();
-    } catch (err) { toast.error(err.response?.data?.message || 'Error'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Error updating member'); }
     finally { setSaving(false); }
   };
 
@@ -146,13 +126,12 @@ export default function Members() {
     try {
       await membersAPI.delete(selected._id);
       toast.success('Member deleted!'); setModal(null); fetchMembers();
-    } catch (err) { toast.error(err.response?.data?.message || 'Error'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Error deleting member'); }
     finally { setSaving(false); }
   };
 
   return (
     <div className="space-y-5 fade-in">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-white">Members</h1>
@@ -163,18 +142,12 @@ export default function Members() {
         </button>
       </div>
 
-      {/* Search */}
       <div className="relative">
         <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-        <input
-          className="input-dark pl-9"
-          placeholder="Search name, email, roll number…"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-        />
+        <input className="input-dark pl-9" placeholder="Search name, email, roll number…"
+               value={search} onChange={e => setSearch(e.target.value)} />
       </div>
 
-      {/* Table */}
       <div className="glass rounded-2xl overflow-hidden">
         {loading ? (
           <div className="flex justify-center py-16">
@@ -210,8 +183,7 @@ export default function Members() {
                         <span className={`badge ${m.isActive ? 'badge-green' : 'badge-red'}`}>
                           {m.isActive
                             ? <><UserCheck size={10} className="mr-1 inline" />Active</>
-                            : <><UserX size={10} className="mr-1 inline" />Inactive</>
-                          }
+                            : <><UserX size={10} className="mr-1 inline" />Inactive</>}
                         </span>
                       </td>
                       <td>
@@ -232,22 +204,11 @@ export default function Members() {
         )}
       </div>
 
-      {/* Modals */}
-      {modal === 'add' && (
-        <Modal title="Add Member" onClose={() => setModal(null)}>
-          <MemberForm form={form} setForm={setForm} onSubmit={handleAdd} saving={saving} />
-        </Modal>
-      )}
-      {modal === 'edit' && (
-        <Modal title="Edit Member" onClose={() => setModal(null)}>
-          <MemberForm form={form} setForm={setForm} onSubmit={handleEdit} saving={saving} />
-        </Modal>
-      )}
+      {modal === 'add'    && <Modal title="Add Member"    onClose={() => setModal(null)}><MemberForm form={form} setForm={setForm} onSubmit={handleAdd}  saving={saving} /></Modal>}
+      {modal === 'edit'   && <Modal title="Edit Member"   onClose={() => setModal(null)}><MemberForm form={form} setForm={setForm} onSubmit={handleEdit} saving={saving} /></Modal>}
       {modal === 'delete' && (
         <Modal title="Delete Member" onClose={() => setModal(null)}>
-          <p className="text-slate-300 mb-6">
-            Delete <strong className="text-white">{selected?.name}</strong>? This cannot be undone.
-          </p>
+          <p className="text-slate-300 mb-6">Delete <strong className="text-white">{selected?.name}</strong>? This cannot be undone.</p>
           <div className="flex gap-3">
             <button onClick={handleDelete} disabled={saving} className="btn-danger flex items-center gap-2">
               {saving ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Delete
